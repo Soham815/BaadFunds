@@ -121,4 +121,54 @@ router.patch("/penalty/:paymentId", adminAuth, async (req, res) => {
 	res.json(data);
 });
 
+// Admin: list every investment (active ones first) with its current money-trail
+// value, so Soham can see exactly what he'd be cancelling before doing it.
+router.get("/admin/all", adminAuth, async (req, res) => {
+	const { data: investments, error } = await supabase
+		.from("investments")
+		.select("*")
+		.order("created_at", { ascending: false });
+	if (error) return res.status(500).json({ error: error.message });
+
+	const withValue = await Promise.all(
+		investments.map(async (inv) => {
+			const { data: payments } = await supabase
+				.from("payments")
+				.select("*")
+				.eq("investment_id", inv.id)
+				.eq("status", "approved");
+			const moneyTrail = computeCurrentValue(payments || [], inv.interest_rate);
+			return { ...inv, moneyTrail };
+		})
+	);
+
+	// active plans first, so the ones that can actually be cancelled are easy to find
+	withValue.sort((a, b) => (a.status === "active" ? -1 : 1) - (b.status === "active" ? -1 : 1));
+
+	res.json(withValue);
+});
+
+// Admin: force-cancel an active plan. This is distinct from a withdrawal —
+// no approval cycle, no partial amount, it just stops the plan outright.
+// Nothing already paid in is removed; her money trail stays as a record,
+// and the plan simply stops generating new due payments or accepting
+// withdrawal requests from here on.
+router.patch("/:id/cancel", adminAuth, async (req, res) => {
+	const { id } = req.params;
+	const { data: inv, error: fetchErr } = await supabase.from("investments").select("*").eq("id", id).single();
+	if (fetchErr) return res.status(404).json({ error: "Investment not found" });
+	if (inv.status !== "active") {
+		return res.status(400).json({ error: "Only an active plan can be cancelled." });
+	}
+
+	const { data, error } = await supabase
+		.from("investments")
+		.update({ status: "closed" })
+		.eq("id", id)
+		.select()
+		.single();
+	if (error) return res.status(500).json({ error: error.message });
+	res.json(data);
+});
+
 export default router;

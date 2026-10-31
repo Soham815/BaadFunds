@@ -38,6 +38,8 @@ export const api = {
 			headers: { "Content-Type": "application/json", ...adminHeaders() },
 			body: JSON.stringify(payload),
 		}).then(handle),
+	deletePlanPermanently: (id) =>
+		fetch(`${BASE}/plans/${id}/permanent`, { method: "DELETE", headers: adminHeaders() }).then(handle),
 	deletePlan: (id) =>
 		fetch(`${BASE}/plans/${id}`, { method: "DELETE", headers: adminHeaders() }).then(handle),
 
@@ -56,6 +58,14 @@ export const api = {
 			headers: { "Content-Type": "application/json", ...adminHeaders() },
 			body: JSON.stringify({ penalty_paid }),
 		}).then(handle),
+	getAllInvestmentsAdmin: () =>
+		fetch(`${BASE}/investments/admin/all`, { headers: adminHeaders() }).then(handle),
+	deleteInvestment: (id) =>
+		fetch(`${BASE}/investments/${id}`, { method: "DELETE", headers: adminHeaders() }).then(handle),
+	archiveInvestment: (id) =>
+		fetch(`${BASE}/investments/${id}/archive`, { method: "PATCH" }).then(handle),
+	cancelInvestment: (id) =>
+		fetch(`${BASE}/investments/${id}/cancel`, { method: "PATCH", headers: adminHeaders() }).then(handle),
 
 	// Payments
 	getPayment: (id) => fetch(`${BASE}/payments/${id}`).then(handle),
@@ -67,6 +77,18 @@ export const api = {
 		}).then(handle),
 	getPendingPayments: () =>
 		fetch(`${BASE}/payments/pending`, { headers: adminHeaders() }).then(handle),
+	getApprovedPayments: () =>
+		fetch(`${BASE}/payments/approved`, { headers: adminHeaders() }).then(handle),
+	deletePayment: (id) =>
+		fetch(`${BASE}/payments/${id}`, { method: "DELETE", headers: adminHeaders() }).then(handle),
+	revertPayment: (id) =>
+		fetch(`${BASE}/payments/${id}/revert`, { method: "PATCH", headers: adminHeaders() }).then(handle),
+	cancelOverdueUnpaid: () =>
+		fetch(`${BASE}/payments/cancel-overdue-unpaid`, { method: "POST", headers: adminHeaders() }).then(handle),
+	waivePenalty: (id) =>
+		fetch(`${BASE}/payments/${id}/waive-penalty`, { method: "PATCH", headers: adminHeaders() }).then(handle),
+	waiveAllPenalties: () =>
+		fetch(`${BASE}/payments/waive-all-penalties`, { method: "POST", headers: adminHeaders() }).then(handle),
 	getUnpaidPenalties: () =>
 		fetch(`${BASE}/payments/penalties/unpaid`, { headers: adminHeaders() }).then(handle),
 	getDueReminders: () =>
@@ -82,11 +104,11 @@ export const api = {
 
 	// Withdrawals
 	getWithdrawals: () => fetch(`${BASE}/withdrawals`).then(handle),
-	requestWithdrawal: (investment_id) =>
+	requestWithdrawal: (investment_id, amount) =>
 		fetch(`${BASE}/withdrawals`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ investment_id }),
+			body: JSON.stringify({ investment_id, amount }),
 		}).then(handle),
 	approveWithdrawal: (id) =>
 		fetch(`${BASE}/withdrawals/${id}/approve`, { method: "PATCH", headers: adminHeaders() }).then(
@@ -249,6 +271,12 @@ export const api = {
 	createExpense: (payload) =>
 		fetch(`${BASE}/expenses`, {
 			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(payload),
+		}).then(handle),
+	updateExpense: (id, payload) =>
+		fetch(`${BASE}/expenses/${id}`, {
+			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(payload),
 		}).then(handle),

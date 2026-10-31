@@ -5,6 +5,7 @@ import BrushCheckbox from "../components/BrushCheckbox.jsx";
 import StrikeThroughText from "../components/StrikeThroughText.jsx";
 import CollapsibleList from "../components/CollapsibleList.jsx";
 import UncheckConfirm from "../components/UncheckConfirm.jsx";
+import TodoForm from "../components/TodoForm.jsx";
 import "../styles/ToDo.css";
 import "../styles/ItemActions.css";
 import "../styles/CompletedSection.css";
@@ -44,11 +45,6 @@ function fireConfetti() {
 
 export default function ToDo() {
 	const [todos, setTodos] = useState([]);
-	const [title, setTitle] = useState("");
-	const [description, setDescription] = useState("");
-	const [showDescField, setShowDescField] = useState(false);
-	const [busy, setBusy] = useState(false);
-
 	const [motivation, setMotivation] = useState(null);
 	const [congrats, setCongrats] = useState(null);
 
@@ -56,11 +52,8 @@ export default function ToDo() {
 	const [animatingId, setAnimatingId] = useState(null);
 	const [animPhase, setAnimPhase] = useState(null); // 'tick' | 'strike' | null
 
-	// inline editing
 	const [editingId, setEditingId] = useState(null);
-	const [editTitle, setEditTitle] = useState("");
-	const [editDescription, setEditDescription] = useState("");
-	const [savingEdit, setSavingEdit] = useState(false);
+	const [pendingUncheck, setPendingUncheck] = useState(null);
 
 	useEffect(() => {
 		load();
@@ -70,21 +63,10 @@ export default function ToDo() {
 		api.getTodos().then(setTodos);
 	}
 
-	async function handleAdd(e) {
-		e.preventDefault();
-		if (!title.trim()) return;
-		setBusy(true);
-		try {
-			await api.createTodo(title.trim(), description.trim());
-			setTitle("");
-			setDescription("");
-			setShowDescField(false);
-			setMotivation(randomFrom(MOTIVATION_MESSAGES));
-			load();
-		} catch (err) {
-			alert(err.message);
-		}
-		setBusy(false);
+	async function handleAdd(values) {
+		await api.createTodo(values.title, values.description);
+		setMotivation(randomFrom(MOTIVATION_MESSAGES));
+		load();
 	}
 
 	function beginComplete(todo) {
@@ -121,36 +103,16 @@ export default function ToDo() {
 		}
 	}
 
-	const [pendingUncheck, setPendingUncheck] = useState(null);
-
 	async function removeTodo(id) {
 		if (!confirm("Delete this task for good?")) return;
 		await api.deleteTodo(id);
 		load();
 	}
 
-	function startEdit(todo) {
-		setEditingId(todo.id);
-		setEditTitle(todo.title);
-		setEditDescription(todo.description || "");
-	}
-
-	function cancelEdit() {
+	async function handleSaveEdit(id, values) {
+		await api.updateTodo(id, values);
 		setEditingId(null);
-	}
-
-	async function saveEdit(e) {
-		e.preventDefault();
-		if (!editTitle.trim()) return;
-		setSavingEdit(true);
-		try {
-			await api.updateTodo(editingId, { title: editTitle.trim(), description: editDescription.trim() });
-			setEditingId(null);
-			load();
-		} catch (err) {
-			alert(err.message);
-		}
-		setSavingEdit(false);
+		load();
 	}
 
 	function renderTodo(todo) {
@@ -166,25 +128,17 @@ export default function ToDo() {
 			: "idle";
 
 		if (isEditing) {
+			// Same card + form used to add a task, just prefilled — never a
+			// cramped custom layout squeezed into the list row.
 			return (
-				<form key={todo.id} className="card todo-item todo-item-editing" onSubmit={saveEdit}>
-					<div className="field">
-						<label>Title</label>
-						<input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required />
-					</div>
-					<div className="field">
-						<label>Description</label>
-						<textarea rows="2" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} />
-					</div>
-					<div className="item-edit-actions">
-						<button className="btn btn-mint" disabled={savingEdit}>
-							{savingEdit ? "Saving…" : "Save"}
-						</button>
-						<button type="button" className="btn btn-ghost" onClick={cancelEdit}>
-							Cancel
-						</button>
-					</div>
-				</form>
+				<div key={todo.id} className="card todo-form-card">
+					<TodoForm
+						initialValues={todo}
+						submitLabel="Save changes"
+						onSubmit={(values) => handleSaveEdit(todo.id, values)}
+						onCancel={() => setEditingId(null)}
+					/>
+				</div>
 			);
 		}
 
@@ -212,7 +166,7 @@ export default function ToDo() {
 
 				{!isAnimating && (
 					<div className="item-actions">
-						<button className="item-edit-btn" onClick={() => startEdit(todo)} title="Edit task">
+						<button className="item-edit-btn" onClick={() => setEditingId(todo.id)} title="Edit task">
 							✏️
 						</button>
 						<button className="todo-delete" onClick={() => removeTodo(todo.id)} title="Delete task">
@@ -235,42 +189,7 @@ export default function ToDo() {
 			</div>
 
 			<div className="card todo-form-card">
-				<form onSubmit={handleAdd}>
-					<div className="field">
-						<label>What needs doing?</label>
-						<input
-							value={title}
-							onChange={(e) => setTitle(e.target.value)}
-							placeholder="e.g. Water the plants 🌿"
-							required
-						/>
-					</div>
-
-					{!showDescField ? (
-						<button
-							type="button"
-							className="btn btn-ghost"
-							style={{ marginBottom: 14 }}
-							onClick={() => setShowDescField(true)}
-						>
-							+ Add a little description (optional)
-						</button>
-					) : (
-						<div className="field">
-							<label>Any details?</label>
-							<textarea
-								rows="2"
-								value={description}
-								onChange={(e) => setDescription(e.target.value)}
-								placeholder="Optional notes to your future self..."
-							/>
-						</div>
-					)}
-
-					<button className="btn" disabled={busy}>
-						{busy ? "Planting…" : "🌱 Add task"}
-					</button>
-				</form>
+				<TodoForm submitLabel="🌱 Add task" onSubmit={handleAdd} />
 			</div>
 
 			{motivation && (

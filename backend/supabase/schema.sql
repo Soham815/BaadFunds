@@ -34,6 +34,7 @@ create table if not exists investments (
   status text not null default 'active' check (status in ('active','matured','withdrawn','closed')),
   total_invested numeric not null default 0,   -- sum of approved payments
   last_payment_date date,
+  archived boolean not null default false,   -- Baad dismissed this closed plan from her dashboard
   created_at timestamptz default now()
 );
 
@@ -45,7 +46,7 @@ create table if not exists payments (
   due_date date not null,
   amount numeric not null,
   method text check (method in ('upi','cash', null)),
-  status text not null default 'pending' check (status in ('pending','attempted','approved','rejected')),
+  status text not null default 'pending' check (status in ('pending','attempted','approved','rejected','cancelled')),
   attempted_at timestamptz,
   approved_at timestamptz,
   is_penalty boolean default false,
@@ -53,13 +54,18 @@ create table if not exists payments (
   penalty_item text default 'burgers',
   penalty_paid boolean default false,
   paid_via_loan_id uuid,
+  is_withdrawal boolean not null default false,  -- marks a negative "deduction" row from an approved partial withdrawal
   created_at timestamptz default now()
 );
 
 -- ---------- WITHDRAWAL REQUESTS ----------
+-- amount: the specific amount Baad is requesting to pull out of the plan
+-- (withdrawals are now partial — approving one just deducts that amount
+-- from the fund rather than closing the whole investment)
 create table if not exists withdrawal_requests (
   id uuid primary key default uuid_generate_v4(),
   investment_id uuid references investments(id) on delete cascade,
+  amount numeric not null,
   requested_at timestamptz default now(),
   is_before_maturity boolean not null default false,
   charge_units integer default 0,          -- e.g. 2 momos
@@ -68,6 +74,11 @@ create table if not exists withdrawal_requests (
   status text not null default 'pending' check (status in ('pending','approved','rejected')),
   approved_at timestamptz
 );
+
+-- ---------- MIGRATION ----------
+-- Already have these tables? Don't re-run this file: run migration_penalty_cleanup.sql instead.
+-- It adds is_withdrawal, the withdrawal amount, the 'cancelled' status and 'archived',
+-- and cleans up duplicate payment rows.
 
 -- ---------- LOANS ----------
 create table if not exists loans (

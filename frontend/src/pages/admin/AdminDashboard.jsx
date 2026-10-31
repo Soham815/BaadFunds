@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import "../../styles/Admin.css";
 import AdminPlans from "./AdminPlans.jsx";
+import AdminInvestments from "./AdminInvestments.jsx";
 import AdminApprovals from "./AdminApprovals.jsx";
 import AdminWithdrawals from "./AdminWithdrawals.jsx";
 import AdminLoans from "./AdminLoans.jsx";
@@ -10,6 +11,7 @@ import AdminDueReminderPopup from "../../components/AdminDueReminderPopup.jsx";
 const TABS = [
 	{ id: "approvals", label: "💰 Payments", Component: AdminApprovals },
 	{ id: "plans", label: "🌱 Plans", Component: AdminPlans },
+	{ id: "investments", label: "📂 Her Investments", Component: AdminInvestments },
 	{ id: "withdrawals", label: "🥟 Withdrawals", Component: AdminWithdrawals },
 	{ id: "loans", label: "🐖 Loans", Component: AdminLoans },
 	{ id: "coupons", label: "🎁 Coupons", Component: AdminCoupons },

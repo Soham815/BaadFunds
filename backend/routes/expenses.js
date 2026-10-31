@@ -113,7 +113,8 @@ router.post("/backfill-investments", adminAuth, async (req, res) => {
 	const { data: approvedPayments, error: payErr } = await supabase
 		.from("payments")
 		.select("*, investments(plan_name_snapshot)")
-		.eq("status", "approved");
+		.eq("status", "approved")
+		.gt("amount", 0); // skip withdrawal deductions (stored as negative amounts)
 	if (payErr) return res.status(500).json({ error: payErr.message });
 
 	const { data: existing, error: existErr } = await supabase
@@ -169,6 +170,40 @@ router.post("/", async (req, res) => {
 				source: "manual",
 			},
 		])
+		.select()
+		.single();
+	if (error) return res.status(500).json({ error: error.message });
+	res.json(data);
+});
+
+// Editing is only allowed for expenses she logged herself — not ones
+// auto-generated from an approved investment payment or a group settlement,
+// since those stay in sync with their source record instead.
+router.patch("/:id", async (req, res) => {
+	const { id } = req.params;
+	const { amount, category, note, expense_date } = req.body;
+
+	const { data: existing, error: fetchErr } = await supabase
+		.from("expenses")
+		.select("source")
+		.eq("id", id)
+		.single();
+	if (fetchErr) return res.status(404).json({ error: "Expense not found" });
+	if (existing.source !== "manual") {
+		return res.status(400).json({ error: "This expense was added automatically and can't be edited directly." });
+	}
+
+	if (!amount || !category) return res.status(400).json({ error: "amount and category are required" });
+
+	const { data, error } = await supabase
+		.from("expenses")
+		.update({
+			amount: Number(amount),
+			category,
+			note: note?.trim() || null,
+			expense_date: expense_date || new Date().toISOString().slice(0, 10),
+		})
+		.eq("id", id)
 		.select()
 		.single();
 	if (error) return res.status(500).json({ error: error.message });

@@ -90,21 +90,42 @@ export default function Dashboard() {
 
 function InvestmentCard({ investment, detail, onChange }) {
 	const [busy, setBusy] = useState(false);
+	const [showWithdrawForm, setShowWithdrawForm] = useState(false);
+	const [withdrawAmount, setWithdrawAmount] = useState("");
 	if (!detail) return null;
 	const { moneyTrail, payments, unpaidPenalties } = detail;
 
-	const nextDue = (payments || []).find((p) => p.status === "pending" || p.status === "attempted");
+	const isClosed = investment.status === "closed" || investment.status === "withdrawn";
+	// a closed plan has nothing left to pay
+	const nextDue = isClosed
+		? undefined
+		: (payments || []).find((p) => p.status === "pending" || p.status === "attempted");
+
+	async function dismissPlan() {
+		if (!confirm("Remove this closed plan from your dashboard? Its history stays saved with Soham.")) return;
+		try {
+			await api.archiveInvestment(investment.id);
+			onChange();
+		} catch (e) {
+			alert(e.message);
+		}
+	}
 	const isMature = new Date() >= new Date(investment.maturity_date);
 
-	async function requestWithdraw() {
+	async function submitWithdrawal(e) {
+		e.preventDefault();
+		const amount = Number(withdrawAmount);
+		if (!amount || amount <= 0) return;
 		setBusy(true);
 		try {
-			await api.requestWithdrawal(investment.id);
+			await api.requestWithdrawal(investment.id, amount);
 			alert(
 				isMature
-					? "Withdrawal requested! Soham will approve it soon. 🎉"
-					: "Withdrawal requested — heads up, this is before maturity so a small charge (2 steamed momos 🥟) applies."
+					? `Withdrawal of ₹${amount} requested! Soham will approve it soon. 🎉`
+					: `Withdrawal of ₹${amount} requested — heads up, this is before maturity so a small charge (2 steamed momos 🥟) applies.`
 			);
+			setShowWithdrawForm(false);
+			setWithdrawAmount("");
 			onChange();
 		} catch (e) {
 			alert(e.message);
@@ -117,6 +138,16 @@ function InvestmentCard({ investment, detail, onChange }) {
 			<div className="investment-card-head">
 				<h3>{investment.plan_name_snapshot}</h3>
 				<span className="pill-tag">{investment.interval_type}</span>
+				{isClosed && (
+					<button
+						className="investment-dismiss-btn"
+						onClick={dismissPlan}
+						title="Remove this closed plan from my dashboard"
+						aria-label="Remove this closed plan"
+					>
+						✕
+					</button>
+				)}
 			</div>
 			<p className="investment-status">
 				Status: <strong>{investment.status}</strong> · Matures{" "}
@@ -155,10 +186,47 @@ function InvestmentCard({ investment, detail, onChange }) {
 				</Link>
 			)}
 
-			{investment.status === "active" && (
-				<button className="btn btn-ghost" disabled={busy} onClick={requestWithdraw}>
+			{investment.status === "active" && !showWithdrawForm && (
+				<button className="btn btn-ghost" onClick={() => setShowWithdrawForm(true)}>
 					Request withdrawal {isMature ? "" : "(early — charge applies)"}
 				</button>
+			)}
+
+			{investment.status === "active" && showWithdrawForm && (
+				<form className="investment-withdraw-form" onSubmit={submitWithdrawal}>
+					<div className="field">
+						<label>How much do you want to withdraw?</label>
+						<input
+							type="number"
+							min="1"
+							max={moneyTrail.currentValue}
+							step="0.01"
+							value={withdrawAmount}
+							onChange={(e) => setWithdrawAmount(e.target.value)}
+							placeholder={`Up to ₹${moneyTrail.currentValue.toFixed(2)}`}
+							autoFocus
+							required
+						/>
+						<small style={{ color: "var(--plum-soft)" }}>
+							Up to ₹{moneyTrail.currentValue.toFixed(2)} available in this plan right now.
+						</small>
+					</div>
+					<div className="investment-withdraw-actions">
+						<button className="btn btn-mint" disabled={busy}>
+							{busy ? "Requesting…" : "Submit request"}
+						</button>
+						<button
+							type="button"
+							className="btn btn-ghost"
+							onClick={() => {
+								setShowWithdrawForm(false);
+								setWithdrawAmount("");
+							}}
+						>
+							Cancel
+						</button>
+					</div>
+				</form>
 			)}
 		</div>
 	);

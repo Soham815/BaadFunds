@@ -94,3 +94,32 @@
 	display: flex;
 	justify-content: center;
 }
+
+.investment-withdraw-form {
+	margin-top: 12px;
+	background: var(--cream);
+	border-radius: 16px;
+	padding: 14px;
+}
+
+.investment-withdraw-actions {
+	display: flex;
+	gap: 8px;
+}
+
+.investment-dismiss-btn {
+	border: none;
+	background: var(--cream);
+	color: var(--plum-soft);
+	width: 30px;
+	height: 30px;
+	border-radius: 50%;
+	font-size: 14px;
+	line-height: 1;
+	flex-shrink: 0;
+	transition: background 0.15s ease, color 0.15s ease;
+}
+.investment-dismiss-btn:hover {
+	background: var(--pink);
+	color: var(--plum);
+}

@@ -71,10 +71,6 @@
 	flex: 1;
 }
 
-.hangouts-item-editing {
-	display: block;
-}
-
 .hangouts-details-edit {
 	background: var(--cream);
 	border-radius: 16px;
