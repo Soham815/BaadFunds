@@ -53,7 +53,12 @@ export default function AdminWithdrawals() {
 				{withdrawals.map((w) => (
 					<div key={w.id} className="admin-row">
 						<div>
-							<strong>₹{w.amount}</strong> from <strong>{w.investments?.plan_name_snapshot}</strong> — requested{" "}
+							{Number(w.amount) > 0 ? (
+								<strong style={{ fontSize: 18 }}>₹{Number(w.amount).toLocaleString()}</strong>
+							) : (
+								<span className="badge danger">no amount on this request</span>
+							)}{" "}
+							from <strong>{w.investments?.plan_name_snapshot}</strong> — requested{" "}
 							{new Date(w.requested_at).toLocaleDateString()}
 							<div>
 								<span className={`badge ${w.status === "approved" ? "ok" : w.status === "rejected" ? "danger" : "warn"}`}>

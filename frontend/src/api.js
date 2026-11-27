@@ -1,21 +1,46 @@
 // In dev, Vite's proxy (see vite.config.js) forwards "/api" to localhost:4000.
 // In production (Netlify), there's no such proxy, so we point straight at the
 // Render backend URL via an env variable set in Netlify's dashboard.
-const BASE = `${import.meta.env.VITE_API_URL || ""}/api`;
+const BASE = `${(import.meta.env.VITE_API_URL || "").replace(/\/+$/, "")}/api`; // stray trailing slashes stripped
 
 function adminHeaders() {
 	const token = localStorage.getItem("baadfunds_admin_token");
 	return token ? { "x-admin-token": token } : {};
 }
 
+// The server answered with a web page or plain text instead of data. The cause matters,
+// so say which it is rather than always blaming VITE_API_URL.
+async function nonJsonMessage(res) {
+	let path = "";
+	try {
+		path = new URL(res.url).pathname;
+	} catch {
+		/* no usable URL on the response */
+	}
+	if (res.status === 404) {
+		// "No such endpoint". Ask the server who it is: another project's backend is a
+		// different problem from a backend that just hasn't been updated.
+		let who = null;
+		try {
+			who = (await (await fetch(`${BASE}/health`)).json()).project;
+		} catch {
+			/* health check unreachable */
+		}
+		if (who && who !== "BaadFunds") {
+			return `This app is connected to the wrong backend — it answered as "${who}", not BaadFunds. Check VITE_API_URL (or which backend is using port 4000).`;
+		}
+		return `Your BaadFunds backend has no endpoint for this request${path ? ` (${path})` : ""}. It's running older code — redeploy the backend on Render with the latest files.`;
+	}
+	if (res.status >= 500) {
+		return `The server isn't responding properly (HTTP ${res.status}). Render may still be waking up — wait a few seconds and try again.`;
+	}
+	return "Got a web page instead of data from the API. Check that VITE_API_URL is set correctly in your deploy settings and points at your Render backend.";
+}
+
 async function handle(res) {
 	const contentType = res.headers.get("content-type") || "";
 	if (!contentType.includes("application/json")) {
-		// Almost always means VITE_API_URL is missing/wrong and the request
-		// hit Netlify's own domain (which returns index.html, not JSON).
-		throw new Error(
-			"Got a non-JSON response from the API. Check that VITE_API_URL is set correctly in your deploy settings and points at your Render backend."
-		);
+		throw new Error(await nonJsonMessage(res));
 	}
 	const data = await res.json();
 	if (!res.ok) throw new Error(data.error || "Something went wrong");
@@ -340,4 +365,23 @@ export const api = {
 	toggleActivityComplete: (activityId) =>
 		fetch(`${BASE}/activities/${activityId}/toggle-complete`, { method: "PATCH" }).then(handle),
 	deleteActivity: (id) => fetch(`${BASE}/activities/${id}`, { method: "DELETE" }).then(handle),
+	// Trips / itinerary maker
+	getTrips: () => fetch(`${BASE}/trips`).then(handle),
+	createTrip: (payload) =>
+		fetch(`${BASE}/trips`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(handle),
+	getTrip: (id) => fetch(`${BASE}/trips/${id}`).then(handle),
+	updateTrip: (id, payload) =>
+		fetch(`${BASE}/trips/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(handle),
+	deleteTrip: (id) => fetch(`${BASE}/trips/${id}`, { method: "DELETE" }).then(handle),
+	addTripItem: (tripId, payload) =>
+		fetch(`${BASE}/trips/${tripId}/items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(handle),
+	updateTripItem: (id, payload) =>
+		fetch(`${BASE}/trips/items/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(handle),
+	deleteTripItem: (id) => fetch(`${BASE}/trips/items/${id}`, { method: "DELETE" }).then(handle),
+	moveTripItem: (id, direction) =>
+		fetch(`${BASE}/trips/items/${id}/move`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ direction }) }).then(handle),
+	addTripDay: (tripId, payload) =>
+		fetch(`${BASE}/trips/${tripId}/days`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(handle),
+	deleteTripDay: (tripId, dayId, mode) =>
+		fetch(`${BASE}/trips/${tripId}/days/${dayId}?mode=${mode}`, { method: "DELETE" }).then(handle),
 };

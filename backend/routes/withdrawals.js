@@ -75,36 +75,69 @@ router.get("/", async (req, res) => {
 // it immediately going forward.
 router.patch("/:id/approve", adminAuth, async (req, res) => {
 	const { id } = req.params;
-	const { data: wr, error } = await supabase
+	const { data: wr } = await supabase.from("withdrawal_requests").select("*").eq("id", id).single();
+	if (!wr) return res.status(404).json({ error: "Withdrawal request not found" });
+
+	// approving twice must never deduct twice
+	if (wr.status === "approved") return res.json(wr);
+	if (wr.status !== "pending") {
+		return res.status(400).json({ error: `This request was already ${wr.status}.` });
+	}
+
+	const amount = Number(wr.amount);
+	if (!amount || amount <= 0) {
+		return res.status(400).json({
+			error: "This request has no amount on it (it was made before partial withdrawals existed). Reject it and ask her to request again.",
+		});
+	}
+
+	const { data: inv } = await supabase.from("investments").select("*").eq("id", wr.investment_id).single();
+	if (!inv) return res.status(404).json({ error: "The plan for this request no longer exists." });
+
+	// the plan may hold less now than when she asked
+	const { data: approvedPayments } = await supabase
+		.from("payments")
+		.select("*")
+		.eq("investment_id", inv.id)
+		.eq("status", "approved");
+	const { currentValue } = computeCurrentValue(approvedPayments || [], inv.interest_rate);
+	if (amount > currentValue + 0.01) {
+		return res.status(400).json({
+			error: `The plan only holds ₹${currentValue} right now, which is less than the ₹${amount} requested.`,
+		});
+	}
+
+	// record the deduction FIRST — if it can't be saved, don't mark anything approved
+	const now = new Date().toISOString();
+	const { error: deductErr } = await supabase.from("payments").insert([
+		{
+			investment_id: inv.id,
+			due_date: now.slice(0, 10),
+			amount: -amount,
+			status: "approved",
+			approved_at: now,
+			is_withdrawal: true,
+		},
+	]);
+	if (deductErr) {
+		return res.status(500).json({
+			error: `Couldn't record the deduction (${deductErr.message}). Run migration_penalty_cleanup.sql in Supabase and try again.`,
+		});
+	}
+
+	await supabase
+		.from("investments")
+		.update({ total_invested: Math.max(0, round2(Number(inv.total_invested) - amount)) })
+		.eq("id", inv.id);
+
+	const { data: approved, error } = await supabase
 		.from("withdrawal_requests")
-		.update({ status: "approved", approved_at: new Date().toISOString() })
+		.update({ status: "approved", approved_at: now })
 		.eq("id", id)
 		.select()
 		.single();
 	if (error) return res.status(500).json({ error: error.message });
-
-	const { data: inv } = await supabase.from("investments").select("*").eq("id", wr.investment_id).single();
-
-	if (inv) {
-		const today = new Date().toISOString().slice(0, 10);
-		await supabase.from("payments").insert([
-			{
-				investment_id: inv.id,
-				due_date: today,
-				amount: -wr.amount,
-				status: "approved",
-				approved_at: new Date().toISOString(),
-				is_withdrawal: true,
-			},
-		]);
-
-		await supabase
-			.from("investments")
-			.update({ total_invested: Math.max(0, round2(Number(inv.total_invested) - Number(wr.amount))) })
-			.eq("id", inv.id);
-	}
-
-	res.json(wr);
+	res.json(approved);
 });
 
 // Admin: reject a withdrawal

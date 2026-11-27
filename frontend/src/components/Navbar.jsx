@@ -7,6 +7,7 @@ const HAMBURGER_ITEMS = [
 	{ to: "/wants", label: "🎀 Wants List" },
 	{ to: "/hangouts", label: "🏖️ Hangout List" },
 	{ to: "/expenses", label: "💸 Expense Tracker" },
+	{ to: "/trips", label: "🧳 Trips" },
 ];
 
 export default function Navbar() {

@@ -1,0 +1,19 @@
+.cost-line { margin-top: 6px; }
+.cost-main { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cost-amount { font-family: var(--font-display); font-size: 17px; color: var(--plum); }
+.cost-sub { font-size: 12px; color: var(--plum-soft); }
+.cost-empty { opacity: 0.6; }
+.cost-warning, .cost-explained { margin-top: 8px; border-radius: 14px; padding: 10px 12px; font-size: 13px; }
+.cost-warning { background: #fff0e0; border: 2px dashed #ffbb66; }
+.cost-explained { background: var(--lavender); }
+.cost-warning p, .cost-explained p { margin: 0 0 8px; color: var(--plum); line-height: 1.45; }
+.cost-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.cost-explain { display: flex; flex-direction: column; gap: 8px; }
+.cost-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.cost-chip { border: 1.5px solid var(--lavender); background: var(--white); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--plum); }
+.cost-chip:hover { border-color: var(--coral); }
+
+.cost-set { border: none; background: transparent; color: var(--plum-soft); font-size: 12px; padding: 0 4px; }
+.cost-set:hover { color: var(--coral); }
+.cost-setting { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.cost-setting input { width: 190px; padding: 6px 10px; font-size: 13px; }

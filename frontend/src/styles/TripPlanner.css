@@ -1,0 +1,23 @@
+.planner { display: flex; flex-direction: column; gap: 16px; }
+.planner-head { display: flex; flex-direction: column; gap: 8px; background: linear-gradient(135deg, var(--yellow), var(--white) 65%); }
+.planner-back { font-size: 13px; text-decoration: none; color: var(--plum-soft); }
+.planner-name { font-family: var(--font-display); font-size: 24px; border: 2px dashed transparent; background: transparent; padding: 4px 8px; }
+.planner-name:hover, .planner-name:focus { border-color: var(--pink); background: var(--white); }
+.planner-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.planner-meta label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
+.planner-meta input[type="date"] { width: auto; padding: 4px 10px; font-size: 13px; border-radius: 12px; }
+.planner-layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; align-items: start; }
+.planner-days { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.planner-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.planner-legs h4 { margin-bottom: 8px; }
+.planner-legs small { font-weight: 400; color: var(--plum-soft); }
+.planner-leg-row { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 10px; background: var(--cream); border-radius: 10px; margin-bottom: 6px; }
+.planner-unpinned, .planner-credit { font-size: 12px; color: var(--plum-soft); margin: 8px 0 0; }
+.planner-map-toggle { display: none; }
+@media (max-width: 900px) {
+	.planner-map-toggle { display: block; }
+	.planner-layout { grid-template-columns: 1fr; }
+	.planner-side { display: none; position: static; }
+	.planner-layout.map-open .planner-side { display: flex; }
+	.planner-layout.map-open .planner-days { display: none; }
+}

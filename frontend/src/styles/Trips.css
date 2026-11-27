@@ -1,0 +1,9 @@
+.trips-page { display: flex; flex-direction: column; gap: 20px; }
+.trips-intro { background: linear-gradient(135deg, var(--mint), var(--white) 70%); }
+.trips-list { display: flex; flex-direction: column; gap: 12px; }
+.trip-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-left: 8px solid var(--coral); }
+.trip-summary h3 { margin: 0 0 4px; }
+.trip-summary p { margin: 0 0 8px; font-size: 13px; }
+.trip-summary-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.trip-summary-actions { display: flex; gap: 6px; align-items: center; }
+.trip-summary-actions .btn { text-decoration: none; display: inline-block; }

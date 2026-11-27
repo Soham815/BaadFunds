@@ -2,8 +2,20 @@ import express from "express";
 import { supabase } from "../supabaseClient.js";
 import { adminAuth } from "../middleware/adminAuth.js";
 import { syncAllActiveInvestments, addDays, toISODate } from "../utils/duePayments.js";
+import { round2 } from "../utils/calculations.js";
 
 const router = express.Router();
+
+// 23514 = check-constraint violation, i.e. the database doesn't yet allow the
+// new 'cancelled' status. Say so plainly instead of a raw SQL error.
+function dbError(res, error) {
+	if (error.code === "23514") {
+		return res.status(500).json({
+			error: "The database needs the latest migration (it adds the 'cancelled' status). Run migration_penalty_cleanup.sql in Supabase, then try again.",
+		});
+	}
+	return res.status(500).json({ error: error.message });
+}
 
 // NOTE: literal routes (/pending, /penalties/unpaid, /due-reminders) MUST be
 // registered before the dynamic "/:id" route below, or Express will match
@@ -16,6 +28,20 @@ router.get("/pending", adminAuth, async (req, res) => {
 		.select("*, investments(plan_name_snapshot, interval_type)")
 		.in("status", ["attempted", "pending"])
 		.order("due_date", { ascending: true });
+	if (error) return res.status(500).json({ error: error.message });
+	res.json(data);
+});
+
+// Admin: recently approved payments (newest first), so a mistaken approval can be reverted.
+// Withdrawal deductions are stored as negative amounts and aren't listed here.
+router.get("/approved", adminAuth, async (req, res) => {
+	const { data, error } = await supabase
+		.from("payments")
+		.select("*, investments(plan_name_snapshot, interval_type)")
+		.eq("status", "approved")
+		.gt("amount", 0)
+		.order("approved_at", { ascending: false })
+		.limit(60);
 	if (error) return res.status(500).json({ error: error.message });
 	res.json(data);
 });
@@ -48,7 +74,7 @@ router.get("/due-reminders", adminAuth, async (req, res) => {
 	const { data, error } = await supabase
 		.from("payments")
 		.select("*, investments(plan_name_snapshot, interval_type)")
-		.neq("status", "approved")
+		.in("status", ["pending", "attempted"])
 		.gte("due_date", windowStart)
 		.lte("due_date", windowEnd)
 		.order("due_date", { ascending: true });
@@ -85,6 +111,11 @@ router.patch("/:id/attempt", async (req, res) => {
 	if (!["upi", "cash"].includes(method)) {
 		return res.status(400).json({ error: "method must be upi or cash" });
 	}
+	const { data: existing } = await supabase.from("payments").select("status").eq("id", id).single();
+	if (!existing) return res.status(404).json({ error: "Payment not found" });
+	if (existing.status === "approved" || existing.status === "cancelled") {
+		return res.status(400).json({ error: "This payment is already settled or was removed." });
+	}
 	const { data, error } = await supabase
 		.from("payments")
 		.update({ method, status: "attempted", attempted_at: new Date().toISOString() })
@@ -95,9 +126,18 @@ router.patch("/:id/attempt", async (req, res) => {
 	res.json(data);
 });
 
-// Admin: approve a payment (money confirmed received)
+// Admin: approve a payment (money confirmed received).
+// Safe to click twice: an already-approved payment is returned untouched, so
+// the fund and the expense tracker can never be credited twice for one payment.
 router.patch("/:id/approve", adminAuth, async (req, res) => {
 	const { id } = req.params;
+	const { data: before } = await supabase.from("payments").select("*").eq("id", id).single();
+	if (!before) return res.status(404).json({ error: "Payment not found" });
+	if (before.status === "approved") return res.json(before);
+	if (before.status === "cancelled") {
+		return res.status(400).json({ error: "This payment request was deleted and can't be approved." });
+	}
+
 	const { data: payment, error } = await supabase
 		.from("payments")
 		.update({ status: "approved", approved_at: new Date().toISOString() })
@@ -107,22 +147,17 @@ router.patch("/:id/approve", adminAuth, async (req, res) => {
 	if (error) return res.status(500).json({ error: error.message });
 
 	// Bump the investment's running totals
-	const { data: inv } = await supabase
-		.from("investments")
-		.select("*")
-		.eq("id", payment.investment_id)
-		.single();
+	const { data: inv } = await supabase.from("investments").select("*").eq("id", payment.investment_id).single();
 	if (inv) {
 		await supabase
 			.from("investments")
 			.update({
-				total_invested: Number(inv.total_invested) + Number(payment.amount),
+				total_invested: round2(Number(inv.total_invested) + Number(payment.amount)),
 				last_payment_date: payment.due_date,
 			})
 			.eq("id", inv.id);
 
-		// Also log it in Baad's personal expense tracker, category "Investments" —
-		// guard against duplicates in case approve is ever re-triggered
+		// Also log it in Baad's personal expense tracker, category "Investments"
 		const { data: existingExpense } = await supabase
 			.from("expenses")
 			.select("id")
@@ -144,6 +179,114 @@ router.patch("/:id/approve", adminAuth, async (req, res) => {
 	}
 
 	res.json(payment);
+});
+
+// Admin: undo an approval (e.g. approved by mistake). Puts the payment back to
+// "pending", takes the amount back out of the fund, and removes the expense
+// that approval logged in her tracker.
+router.patch("/:id/revert", adminAuth, async (req, res) => {
+	const { id } = req.params;
+	const { data: payment } = await supabase.from("payments").select("*").eq("id", id).single();
+	if (!payment) return res.status(404).json({ error: "Payment not found" });
+	if (payment.status !== "approved") {
+		return res.status(400).json({ error: "Only an approved payment can be reverted." });
+	}
+	if (payment.is_withdrawal || Number(payment.amount) <= 0) {
+		return res.status(400).json({ error: "Withdrawal deductions can't be reverted from here." });
+	}
+
+	const { data: reverted, error } = await supabase
+		.from("payments")
+		.update({ status: "pending", method: null, attempted_at: null, approved_at: null, paid_via_loan_id: null })
+		.eq("id", id)
+		.select()
+		.single();
+	if (error) return res.status(500).json({ error: error.message });
+
+	// take the money back out of the fund
+	const { data: inv } = await supabase.from("investments").select("*").eq("id", payment.investment_id).single();
+	if (inv) {
+		const { data: lastApproved } = await supabase
+			.from("payments")
+			.select("due_date")
+			.eq("investment_id", inv.id)
+			.eq("status", "approved")
+			.gt("amount", 0)
+			.order("due_date", { ascending: false })
+			.limit(1);
+		await supabase
+			.from("investments")
+			.update({
+				total_invested: Math.max(0, round2(Number(inv.total_invested) - Number(payment.amount))),
+				last_payment_date: lastApproved?.[0]?.due_date ?? null,
+			})
+			.eq("id", inv.id);
+	}
+
+	// ...and out of her expense tracker
+	await supabase.from("expenses").delete().eq("source", "investment").eq("source_ref_id", id);
+
+	res.json(reverted);
+});
+
+// Admin: delete a payment request. It's kept as 'cancelled' rather than erased, so the
+// auto-generator can't just recreate it, and any penalty on it goes with it.
+// An approved payment has to be reverted first, because money has moved.
+router.delete("/:id", adminAuth, async (req, res) => {
+	const { id } = req.params;
+	const { data: payment } = await supabase.from("payments").select("status").eq("id", id).single();
+	if (!payment) return res.status(404).json({ error: "Payment not found" });
+	if (payment.status === "approved") {
+		return res.status(400).json({ error: "This one is approved — revert the approval first, then delete it." });
+	}
+
+	const { error } = await supabase
+		.from("payments")
+		.update({ status: "cancelled", method: null, attempted_at: null, is_penalty: false, penalty_units: 0 })
+		.eq("id", id);
+	if (error) return dbError(res, error);
+	res.json({ success: true });
+});
+
+// Admin: delete every overdue payment request that was never even attempted — the
+// quick way to clear a pile-up. Today's request (not overdue yet) is left alone.
+router.post("/cancel-overdue-unpaid", adminAuth, async (req, res) => {
+	const today = toISODate(new Date());
+	const { data, error } = await supabase
+		.from("payments")
+		.update({ status: "cancelled", is_penalty: false, penalty_units: 0 })
+		.eq("status", "pending")
+		.lt("due_date", today)
+		.select("id");
+	if (error) return dbError(res, error);
+	res.json({ deleted: (data || []).length });
+});
+
+// Admin: delete (waive) one penalty. The payment row stays; the penalty on it is
+// marked settled with nothing owed, so the generator won't flag it again.
+router.patch("/:id/waive-penalty", adminAuth, async (req, res) => {
+	const { id } = req.params;
+	const { data, error } = await supabase
+		.from("payments")
+		.update({ penalty_units: 0, penalty_paid: true })
+		.eq("id", id)
+		.eq("is_penalty", true)
+		.select()
+		.single();
+	if (error) return res.status(500).json({ error: error.message });
+	res.json(data);
+});
+
+// Admin: delete (waive) every outstanding penalty at once
+router.post("/waive-all-penalties", adminAuth, async (req, res) => {
+	const { data, error } = await supabase
+		.from("payments")
+		.update({ penalty_units: 0, penalty_paid: true })
+		.eq("is_penalty", true)
+		.eq("penalty_paid", false)
+		.select("id");
+	if (error) return res.status(500).json({ error: error.message });
+	res.json({ deleted: (data || []).length });
 });
 
 // Admin: reject a payment attempt (money not actually received)

@@ -18,7 +18,8 @@ router.get("/", async (req, res) => {
 		await syncDuePayments(inv);
 	}
 
-	res.json(investments);
+	// plans she has dismissed with the ✕ stay in the records, just off her dashboard
+	res.json(investments.filter((inv) => !inv.archived));
 });
 
 // Public: full money-trail detail for one investment
@@ -168,7 +169,78 @@ router.patch("/:id/cancel", adminAuth, async (req, res) => {
 		.select()
 		.single();
 	if (error) return res.status(500).json({ error: error.message });
+
+	// nothing more will be collected on a cancelled plan, so clear the dues still
+	// waiting on it (penalties already incurred are left for you to deal with)
+	const { error: clearErr } = await supabase
+		.from("payments")
+		.update({ status: "cancelled" })
+		.eq("investment_id", id)
+		.in("status", ["pending", "attempted"]);
+	if (clearErr) console.error("cancel: couldn't clear leftover dues:", clearErr.message);
+
 	res.json(data);
+});
+
+// Baad: take a closed plan off her dashboard with the ✕. It's only hidden — the
+// records (and the admin view) keep it. Active plans can't be dismissed.
+router.patch("/:id/archive", async (req, res) => {
+	const { id } = req.params;
+	const { data: inv } = await supabase.from("investments").select("status").eq("id", id).single();
+	if (!inv) return res.status(404).json({ error: "Investment not found" });
+	if (!["closed", "withdrawn"].includes(inv.status)) {
+		return res.status(400).json({ error: "Only a closed plan can be removed from the dashboard." });
+	}
+
+	const { data, error } = await supabase
+		.from("investments")
+		.update({ archived: true })
+		.eq("id", id)
+		.select()
+		.single();
+	if (error) {
+		return res.status(500).json({
+			error: "Couldn't hide it — run migration_penalty_cleanup.sql in Supabase first (it adds the 'archived' column).",
+		});
+	}
+	res.json(data);
+});
+
+// Admin: permanently delete a plan she's enrolled in — the plan itself, every payment
+// and withdrawal request on it, and the entries those payments logged in her expense
+// tracker, as if it had never existed. Unlike "cancel", this can't be undone.
+router.delete("/:id", adminAuth, async (req, res) => {
+	const { id } = req.params;
+	const { data: inv } = await supabase.from("investments").select("id").eq("id", id).single();
+	if (!inv) return res.status(404).json({ error: "Investment not found" });
+
+	const { data: payments, error: payErr } = await supabase.from("payments").select("id").eq("investment_id", id);
+	if (payErr) return res.status(500).json({ error: payErr.message });
+	const paymentIds = (payments || []).map((p) => p.id);
+
+	// 1. her expense-tracker entries made by this plan's payments (in small batches —
+	//    a plan with a pile of junk rows can have hundreds, too many for one request)
+	for (let i = 0; i < paymentIds.length; i += 100) {
+		const { error } = await supabase
+			.from("expenses")
+			.delete()
+			.eq("source", "investment")
+			.in("source_ref_id", paymentIds.slice(i, i + 100));
+		if (error) return res.status(500).json({ error: error.message });
+	}
+
+	// 2. a loan may point at the plan it auto-paid into; that link blocks the delete
+	const { error: loanErr } = await supabase
+		.from("loans")
+		.update({ auto_paid_investment_id: null })
+		.eq("auto_paid_investment_id", id);
+	if (loanErr) return res.status(500).json({ error: loanErr.message });
+
+	// 3. the plan itself — its payments and withdrawal requests go with it
+	const { error } = await supabase.from("investments").delete().eq("id", id);
+	if (error) return res.status(500).json({ error: error.message });
+
+	res.json({ success: true, removedPayments: paymentIds.length });
 });
 
 export default router;

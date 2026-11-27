@@ -1,0 +1,20 @@
+.trip-node { display: flex; flex-direction: column; gap: 8px; }
+.trip-children { display: flex; flex-direction: column; gap: 10px; margin-left: 16px; padding-left: 12px; border-left: 3px dotted var(--pink); margin-top: 8px; }
+.trip-children:empty { display: none; }
+.trip-card { padding: 14px 16px; border-left: 6px solid var(--lavender); }
+.trip-card.kind-place { border-left-color: var(--coral); }
+.trip-card.kind-subplace { border-left-color: var(--mint-deep); }
+.trip-card.kind-activity { border-left-color: var(--yellow); }
+.trip-card.selected { box-shadow: var(--shadow-lift); }
+.trip-card-head { display: flex; align-items: center; gap: 8px; }
+.trip-card-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: default; }
+.trip-card-title strong { overflow-wrap: anywhere; }
+.trip-note { font-size: 13px; margin: 6px 0 0; }
+.trip-card-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 8px; }
+.trip-move { margin-left: auto; display: flex; gap: 4px; }
+.trip-move button { border: none; background: var(--cream); border-radius: 8px; width: 28px; height: 26px; color: var(--plum); }
+.trip-move button:disabled { opacity: 0.35; }
+.trip-leg { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--plum-soft); background: var(--cream); border-radius: 12px; padding: 4px 10px; margin-left: 8px; }
+.trip-leg select { width: auto; padding: 3px 8px; font-size: 12px; border-radius: 10px; }
+.trip-form-card { margin: 4px 0; }
+.trip-form-kind { font-family: var(--font-display); color: var(--coral); margin-bottom: 8px; }

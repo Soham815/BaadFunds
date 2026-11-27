@@ -75,4 +75,13 @@ router.delete("/:id", adminAuth, async (req, res) => {
 	res.json({ success: true });
 });
 
+// Admin: permanently delete a plan template. People already enrolled keep their plan
+// (it stores its own copy of the name and terms); the template just disappears.
+router.delete("/:id/permanent", adminAuth, async (req, res) => {
+	const { id } = req.params;
+	const { error } = await supabase.from("plans").delete().eq("id", id);
+	if (error) return res.status(500).json({ error: error.message });
+	res.json({ success: true });
+});
+
 export default router;

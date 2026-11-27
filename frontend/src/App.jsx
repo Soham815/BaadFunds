@@ -14,6 +14,8 @@ import ToDo from "./pages/ToDo.jsx";
 import Wants from "./pages/Wants.jsx";
 import Hangouts from "./pages/Hangouts.jsx";
 import Expenses from "./pages/Expenses.jsx";
+import Trips from "./pages/Trips.jsx";
+import TripPlanner from "./pages/TripPlanner.jsx";
 
 import AdminLogin from "./pages/admin/AdminLogin.jsx";
 import AdminDashboard from "./pages/admin/AdminDashboard.jsx";
@@ -45,6 +47,8 @@ export default function App() {
 			<Route path="/wants" element={<BaadLayout><Wants /></BaadLayout>} />
 			<Route path="/hangouts" element={<BaadLayout><Hangouts /></BaadLayout>} />
 			<Route path="/expenses" element={<BaadLayout><Expenses /></BaadLayout>} />
+			<Route path="/trips" element={<BaadLayout><Trips /></BaadLayout>} />
+			<Route path="/trips/:tripId" element={<BaadLayout><TripPlanner /></BaadLayout>} />
 
 			{/* Soham's control room */}
 			<Route path="/admin" element={<AdminGate />} />

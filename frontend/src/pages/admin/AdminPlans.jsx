@@ -58,6 +58,25 @@ export default function AdminPlans() {
 		});
 	}
 
+	async function deletePlan(plan) {
+		if (
+			!confirm(
+				`Delete the plan "${plan.name}" for good?\n\nPeople already enrolled in it keep their plan — this only removes the template from your list. Use Deactivate instead if you might want it back.`
+			)
+		)
+			return;
+		try {
+			await api.deletePlanPermanently(plan.id);
+			if (editingId === plan.id) {
+				setEditingId(null);
+				setForm(empty);
+			}
+			load();
+		} catch (err) {
+			alert(err.message);
+		}
+	}
+
 	async function toggleActive(plan) {
 		await api.updatePlan(plan.id, { is_active: !plan.is_active });
 		load();
@@ -148,6 +167,9 @@ export default function AdminPlans() {
 							</button>
 							<button className="btn btn-ghost" onClick={() => toggleActive(plan)}>
 								{plan.is_active ? "Deactivate" : "Activate"}
+							</button>
+							<button className="btn btn-ghost" onClick={() => deletePlan(plan)}>
+								🗑️ Delete
 							</button>
 						</div>
 					</div>

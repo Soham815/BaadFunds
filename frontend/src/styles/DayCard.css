@@ -1,0 +1,14 @@
+.day-card { border-top: 6px solid var(--pink-deep); }
+.day-head { display: flex; align-items: center; gap: 8px; }
+.day-title { flex: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.day-title h3 { margin: 0; }
+.day-date { width: auto; padding: 4px 10px; font-size: 13px; border-radius: 12px; }
+.day-actions { display: flex; gap: 4px; flex-wrap: wrap; margin: 12px 0 8px; }
+.day-link { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--lavender); border-radius: 14px; padding: 8px 12px; font-size: 13px; color: var(--plum); }
+.day-link-label { font-family: var(--font-display); }
+.day-link small { flex-basis: 100%; color: var(--plum-soft); }
+.day-link .item-actions { margin-left: auto; }
+.day-link-form { margin-top: 8px; }
+.day-link-type { display: flex; gap: 8px; margin-bottom: 12px; }
+.day-link-type button { flex: 1; border: 2px solid var(--lavender); background: var(--white); border-radius: 999px; padding: 8px; font-family: var(--font-display); color: var(--plum); }
+.day-link-type button.on { background: var(--pink); border-color: var(--coral); }
