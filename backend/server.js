@@ -21,7 +21,15 @@ import friendsRouter from "./routes/friends.js";
 import activitiesRouter from "./routes/activities.js";
 
 const app = express();
-app.use(cors());
+// CORS: with CORS_ORIGINS unset, any origin is allowed (as before). Set it to a comma-separated list
+// (e.g. your Netlify URL) to lock a deployed backend down; localhost is always allowed so local dev keeps working.
+const allowedOrigins = (process.env.CORS_ORIGINS || "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
+const isLocalhost = (o) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o);
+app.use(
+	cors({
+		origin: (origin, cb) => cb(null, !origin || allowedOrigins.length === 0 || isLocalhost(origin) || allowedOrigins.includes(origin)),
+	})
+);
 app.use(express.json());
 
 app.get("/api/health", (req, res) => res.json({ ok: true, project: "BaadFunds" }));

@@ -1,5 +1,5 @@
 const BAAD_NUMBER = import.meta.env.VITE_BAAD_WHATSAPP_NUMBER || "";
-const SITE_URL = import.meta.env.VITE_BAADFUNDS_URL || "";
+const SITE_URL = import.meta.env.VITE_BAADFUNDS_URL || (typeof window !== "undefined" ? window.location.origin : "");
 
 export function baadWhatsAppLink(message) {
 	return whatsAppLinkTo(BAAD_NUMBER, message);

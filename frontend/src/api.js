@@ -384,4 +384,19 @@ export const api = {
 		fetch(`${BASE}/trips/${tripId}/days`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(handle),
 	deleteTripDay: (tripId, dayId, mode) =>
 		fetch(`${BASE}/trips/${tripId}/days/${dayId}?mode=${mode}`, { method: "DELETE" }).then(handle),
+	// Trips: running a trip
+	startTrip: (id, people) =>
+		fetch(`${BASE}/trips/${id}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ people }) }).then(handle),
+	addTripPerson: (tripId, name) =>
+		fetch(`${BASE}/trips/${tripId}/people`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }).then(handle),
+	renameTripPerson: (personId, name) =>
+		fetch(`${BASE}/trips/people/${personId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }).then(handle),
+	deleteTripPerson: (personId) => fetch(`${BASE}/trips/people/${personId}`, { method: "DELETE" }).then(handle),
+	setItemPayments: (itemId, payload) =>
+		fetch(`${BASE}/trips/items/${itemId}/payments`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(handle),
+	addTripTransfer: (tripId, payload) =>
+		fetch(`${BASE}/trips/${tripId}/transfers`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(handle),
+	updateTripTransfer: (id, payload) =>
+		fetch(`${BASE}/trips/transfers/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(handle),
+	deleteTripTransfer: (id) => fetch(`${BASE}/trips/transfers/${id}`, { method: "DELETE" }).then(handle),
 };

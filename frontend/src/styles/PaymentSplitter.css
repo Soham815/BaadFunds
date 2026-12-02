@@ -1,0 +1,15 @@
+.splitter { background: var(--cream); border-radius: 16px; padding: 12px; margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.splitter-head { margin: 0; font-family: var(--font-display); color: var(--plum); font-size: 14px; }
+.splitter-note { margin: 0; font-size: 13px; }
+.split-row { display: grid; grid-template-columns: 30px minmax(70px, 1fr) 100px auto; align-items: center; gap: 8px; }
+.split-row input { padding: 6px 8px; font-size: 13px; }
+.split-name { color: var(--plum); font-size: 14px; overflow-wrap: anywhere; }
+.split-name small { color: var(--plum-soft); }
+.split-row.is-out .split-name { opacity: 0.7; }
+.split-pig { text-align: center; font-size: 20px; }
+.split-btn { border: 2px solid var(--coral); background: var(--white); color: var(--coral); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-family: var(--font-display); white-space: nowrap; }
+.split-btn:hover:not(:disabled) { background: var(--coral); color: white; }
+.split-btn:disabled { border-color: var(--lavender); color: var(--plum-soft); background: transparent; opacity: 0.6; }
+.split-none { display: inline-block; min-width: 1px; }
+.kitty-row { border-top: 2px dashed var(--lavender); padding-top: 8px; }
+@media (max-width: 520px) { .split-row { grid-template-columns: 30px 1fr 90px; } .split-btn { grid-column: 2 / 4; justify-self: start; } }

@@ -2,7 +2,9 @@ import React, { useState } from "react";
 import CostLine from "./CostLine.jsx";
 import { ChildList } from "./TripNode.jsx";
 import { MODES, formatDistance, formatDuration } from "../utils/geo.js";
-import { inr } from "../utils/tripHelpers.js";
+import BudgetBar from "./BudgetBar.jsx";
+import { LiveCost } from "./LiveControls.jsx";
+import { inr, dayProgress } from "../utils/tripHelpers.js";
 import "../styles/DayCard.css";
 import "../styles/ItemActions.css";
 import "../styles/TripShared.css";
@@ -113,6 +115,11 @@ function DayLink({ day, ctx, editing, setEditing, isLast }) {
 			{day.link_distance_m ? <span>· {formatDistance(day.link_distance_m)}</span> : null}
 			{day.link_duration_s ? <span>· {formatDuration(day.link_duration_s)}</span> : null}
 			{day.link_note && <small>{day.link_note}</small>}
+			{ctx.live && (
+				<div className="day-link-live">
+					<LiveCost ctx={ctx} id={day.id} scope="link" estimate={Number(day.link_cost) || 0} actual={day.link_actual_cost} onSaveActual={(v) => ctx.patch(day.id, { link_actual_cost: v })} />
+				</div>
+			)}
 			<span className="item-actions">
 				<button className="item-edit-btn" onClick={() => setEditing(true)} title="Edit">✏️</button>
 				<button className="item-delete-btn" onClick={() => ctx.patch(day.id, NO_LINK)} title="Remove">🗑️</button>
@@ -121,17 +128,20 @@ function DayLink({ day, ctx, editing, setEditing, isLast }) {
 	);
 }
 
-export default function DayCard({ day, index, dayCount, ctx }) {
+export default function DayCard({ day, index, dayCount, ctx, budget, isToday }) {
+	const prog = dayProgress(day);
 	const [open, setOpen] = useState(true);
 	const [linkEditing, setLinkEditing] = useState(false);
 	return (
-		<section className="card day-card">
+		<section className={`card day-card ${isToday ? "is-today" : ""}`}>
 			<header className="day-head">
 				<button className="trip-toggle" onClick={() => setOpen((o) => !o)} aria-label={open ? "Collapse day" : "Expand day"}>
 					{open ? "▾" : "▸"}
 				</button>
 				<div className="day-title">
 					<h3>Day {index + 1}</h3>
+					{isToday && <span className="pill-tag">📍 today</span>}
+					{ctx.live && prog.total > 0 && <span className="day-progress">✅ {prog.done}/{prog.total}</span>}
 					<input
 						type="date"
 						className="day-date"
@@ -145,6 +155,7 @@ export default function DayCard({ day, index, dayCount, ctx }) {
 				</div>
 			</header>
 			<CostLine cost={day.cost} note={day.cost_note} editable onPatch={(f) => ctx.patch(day.id, f)} />
+			{ctx.live && budget && <BudgetBar label={isToday ? "Today" : `Day ${index + 1}`} estimate={budget.estimate} spent={budget.spent} />}
 			{open && (
 				<>
 					<ChildList parent={day} ctx={ctx} />

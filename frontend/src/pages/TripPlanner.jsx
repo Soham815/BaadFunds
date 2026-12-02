@@ -2,12 +2,17 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api.js";
 import { buildTree, annotate, annotateTrip } from "../utils/tripCosts.js";
-import { collectStops, descendantCount, fmtRange } from "../utils/tripHelpers.js";
+import { collectStops, descendantCount, fmtRange, distanceTotals, statusCounts, localToday } from "../utils/tripHelpers.js";
+import { computeLedger, expenseUnits, dayBudgets } from "../utils/tripLedger.js";
 import { legKey, estimateLeg, routeDriving, formatDistance, formatDuration } from "../utils/geo.js";
 import DayCard from "../components/DayCard.jsx";
 import CostLine from "../components/CostLine.jsx";
 import DateShiftPrompt from "../components/DateShiftPrompt.jsx";
 import TripMap from "../components/TripMap.jsx";
+import BudgetBar from "../components/BudgetBar.jsx";
+import StartTripModal from "../components/StartTripModal.jsx";
+import PeoplePanel from "../components/PeoplePanel.jsx";
+import LedgerPanel from "../components/LedgerPanel.jsx";
 import "../styles/TripPlanner.css";
 
 export default function TripPlanner() {
@@ -21,11 +26,12 @@ export default function TripPlanner() {
 	const [showMap, setShowMap] = useState(false);
 	const [routing, setRouting] = useState(false);
 	const [nameDraft, setNameDraft] = useState("");
+	const [panel, setPanel] = useState(null); // "start" | "people" | "ledger"
 
 	const load = useCallback(async () => {
 		try {
 			const d = await api.getTrip(tripId);
-			setData(d);
+			setData({ people: [], payments: [], excluded: [], transfers: [], ...d });
 			setNameDraft(d.trip.name);
 			setError("");
 		} catch (e) {
@@ -40,7 +46,12 @@ export default function TripPlanner() {
 		if (!data) return null;
 		const days = buildTree(data.items).filter((n) => n.kind === "day");
 		days.forEach(annotate);
-		return { days, tripCost: annotateTrip(data.trip, days), stops: collectStops(days) };
+		const units = expenseUnits(days);
+		const ledger = computeLedger({
+			people: data.people, units, payments: data.payments, excluded: data.excluded,
+			transfers: data.transfers, holderId: data.trip.kitty_holder_id,
+		});
+		return { days, tripCost: annotateTrip(data.trip, days), stops: collectStops(days), units, ledger, budgets: dayBudgets(days, units) };
 	}, [data]);
 
 	// Route legs are worked out once and saved, so they're not re-fetched every visit (and work offline).
@@ -96,11 +107,24 @@ export default function TripPlanner() {
 			alert(e.message);
 		}
 	};
+	const guardOk = (fn) => async (...args) => {
+		try {
+			await fn(...args);
+			return true;
+		} catch (e) {
+			alert(e.message);
+			return false;
+		}
+	};
 
+	const live = !!data && data.trip.status === "active";
 	const ctx = {
-		editingId,
-		adding,
-		selectedId,
+		editingId, adding, selectedId, live,
+		people: data ? data.people : [],
+		hasKitty: !!(data && data.trip.kitty_holder_id),
+		ledger: model ? model.ledger : null,
+		paymentsFor: (id, scope) => (data ? data.payments.filter((p) => p.item_id === id && p.scope === scope) : []),
+		excludedFor: (id, scope) => (data ? data.excluded.filter((e) => e.item_id === id && e.scope === scope) : []),
 		onSelect: setSelectedId,
 		startEdit: (id) => {
 			setAdding(null);
@@ -126,6 +150,14 @@ export default function TripPlanner() {
 			await api.updateTripItem(id, fields);
 			await load();
 		}),
+		setStatus: guard(async (node, status) => {
+			await api.updateTripItem(node.id, { status });
+			await load();
+		}),
+		savePayments: async (id, scope, payments, excluded) => {
+			await api.setItemPayments(id, { scope, payments, excluded });
+			await load();
+		},
 		remove: guard(async (node) => {
 			const n = descendantCount(node);
 			if (!confirm(`Delete "${node.title}"${n ? ` and the ${n} thing${n > 1 ? "s" : ""} planned inside it` : ""}?`)) return;
@@ -144,6 +176,29 @@ export default function TripPlanner() {
 		await api.updateTrip(tripId, fields);
 		await load();
 	});
+
+	const peopleActions = {
+		addPerson: guardOk(async (name) => { await api.addTripPerson(tripId, name); await load(); }),
+		renamePerson: guardOk(async (id, name) => { await api.renameTripPerson(id, name); await load(); }),
+		deletePerson: async (p) => {
+			if (!confirm(`Remove ${p.name} from the trip?`)) return;
+			try { await api.deleteTripPerson(p.id); await load(); } catch (e) { alert(e.message); }
+		},
+		setHolder: guardOk(async (id) => { await api.updateTrip(tripId, { kitty_holder_id: id }); await load(); }),
+		addTransfer: guardOk(async (payload) => { await api.addTripTransfer(tripId, payload); await load(); }),
+		updateTransfer: guardOk(async (id, fields) => { await api.updateTripTransfer(id, fields); await load(); }),
+		deleteTransfer: guardOk(async (id) => { await api.deleteTripTransfer(id); await load(); }),
+	};
+	const settle = async (from, to, amount) => {
+		const name = (id) => data.people.find((p) => p.id === id)?.name;
+		if (!confirm(`Record that ${name(from)} paid ${name(to)} ₹${amount}?`)) return;
+		try {
+			await api.addTripTransfer(tripId, { kind: "settlement", from_person_id: from, to_person_id: to, amount });
+			await load();
+		} catch (e) {
+			alert(e.message);
+		}
+	};
 
 	async function confirmShift(mode) {
 		try {
@@ -179,6 +234,9 @@ export default function TripPlanner() {
 		d.m += Number(s.leg_distance_m);
 		d.s += Number(s.leg_duration_s || 0);
 	});
+	const dist = distanceTotals(model.stops, model.days);
+	const counts = statusCounts(model.days);
+	const today = localToday();
 
 	return (
 		<div className="planner">
@@ -197,10 +255,27 @@ export default function TripPlanner() {
 						<input type="date" value={trip.start_date} onChange={(e) => e.target.value && patchTrip({ start_date: e.target.value })} />
 					</label>
 					<span className="pill-tag">{fmtRange(dates[0] || trip.start_date, dates[dates.length - 1] || trip.start_date)} · {model.days.length} day{model.days.length === 1 ? "" : "s"}</span>
-					<span className="pill-tag">{trip.status}</span>
+					{live ? <span className="planner-live-pill">🟢 Live</span> : <span className="pill-tag">{trip.status}</span>}
 				</div>
 				<CostLine cost={model.tripCost} note={trip.cost_note} editable onPatch={patchTrip} />
+				<div className="planner-actions">
+					{trip.status === "planning" && <button className="btn" onClick={() => setPanel("start")}>▶️ Start the trip</button>}
+					{live && <button className="btn btn-secondary" onClick={() => setPanel("people")}>👥 People & kitty</button>}
+					{live && <button className="btn btn-secondary" onClick={() => setPanel("ledger")}>📒 Ledger</button>}
+				</div>
 			</div>
+
+			{live && (
+				<div className="card planner-progress">
+					<div className="counts">
+						<span>✅ {counts.done} done</span>
+						<span>⏭️ {counts.missed} missed</span>
+						<span>⏳ {counts.pending} to go</span>
+						{counts.extra > 0 && <span>✨ {counts.extra} off-plan</span>}
+					</div>
+					<BudgetBar label="Trip" estimate={model.tripCost.effective} spent={model.ledger.totals.spent} />
+				</div>
+			)}
 
 			<button className="btn btn-secondary planner-map-toggle" onClick={() => setShowMap((v) => !v)}>
 				{showMap ? "📋 Show the plan" : "🗺️ Show the map"}
@@ -209,7 +284,7 @@ export default function TripPlanner() {
 			<div className={`planner-layout ${showMap ? "map-open" : ""}`}>
 				<div className="planner-days">
 					{model.days.map((d, i) => (
-						<DayCard key={d.id} day={d} index={i} dayCount={model.days.length} ctx={ctx} />
+						<DayCard key={d.id} day={d} index={i} dayCount={model.days.length} ctx={ctx} budget={model.budgets[i]} isToday={live && d.date === today} />
 					))}
 					<button className="btn btn-secondary" onClick={addDayAtEnd}>➕ Add a day at the end</button>
 				</div>
@@ -218,7 +293,23 @@ export default function TripPlanner() {
 					<TripMap stops={model.stops} selectedId={selectedId} onSelect={setSelectedId} />
 					<div className="card planner-legs">
 						<h4>🛣️ Getting around {routing && <small>(working out routes…)</small>}</h4>
-						{Object.values(legs).length === 0 && <p>Pin two or more places and the distance and time between them appear here.</p>}
+						{dist.totalM > 0 ? (
+							<>
+								<div className="planner-total">
+									<div><strong>{formatDistance(dist.totalM)}</strong><span>total distance</span></div>
+									<div><strong>{formatDuration(dist.totalS)}</strong><span>on the move</span></div>
+								</div>
+								{dist.linkM > 0 && <p className="planner-breakdown">{formatDistance(dist.legM)} between stops + {formatDistance(dist.linkM)} travelling between days</p>}
+								{live && (
+									<div className="planner-covered">
+										Covered so far: <strong>{formatDistance(dist.coveredM)}</strong> of {formatDistance(dist.legM)}
+										<div className="track"><div className="fill" style={{ width: `${dist.legM ? Math.min(100, Math.round((dist.coveredM / dist.legM) * 100)) : 0}%` }} /></div>
+									</div>
+								)}
+							</>
+						) : (
+							<p>Pin two or more places and the total distance and time appear here.</p>
+						)}
 						{Object.values(legs).map((l) => (
 							<div key={l.day} className="planner-leg-row">
 								<span>Day {l.day}</span>
@@ -241,6 +332,20 @@ export default function TripPlanner() {
 					index={shift.index}
 					onConfirm={confirmShift}
 					onCancel={() => setShift(null)}
+				/>
+			)}
+			{panel === "start" && (
+				<StartTripModal
+					tripName={trip.name}
+					onCancel={() => setPanel(null)}
+					onStart={async (names) => { await api.startTrip(tripId, names); setPanel(null); await load(); }}
+				/>
+			)}
+			{panel === "people" && <PeoplePanel trip={trip} people={data.people} transfers={data.transfers} ledger={model.ledger} actions={peopleActions} onClose={() => setPanel(null)} />}
+			{panel === "ledger" && (
+				<LedgerPanel
+					trip={trip} days={model.days} people={data.people} ledger={model.ledger} budgets={model.budgets}
+					tripCost={model.tripCost} actions={{ settle }} onClose={() => setPanel(null)}
 				/>
 			)}
 		</div>

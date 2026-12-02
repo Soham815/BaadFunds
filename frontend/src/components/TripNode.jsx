@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import CostLine from "./CostLine.jsx";
 import TripItemForm from "./TripItemForm.jsx";
+import StrikeThroughText from "./StrikeThroughText.jsx";
+import { LiveStatus, LiveCost } from "./LiveControls.jsx";
 import { categoryMeta, KIND_META, CHILD_KINDS } from "../utils/tripCategories.js";
 import { MODES, formatDistance, formatDuration } from "../utils/geo.js";
 import "../styles/TripNode.css";
@@ -14,7 +16,7 @@ export function ChildList({ parent, ctx }) {
 	const formHere = (afterId) => adding && adding.parentId === parent.id && (adding.afterId || null) === afterId;
 	const form = (
 		<div className="card trip-form-card">
-			<TripItemForm kind={adding?.kind} submitLabel="Add" onSubmit={ctx.submitAdd} onCancel={ctx.cancelAdd} />
+			<TripItemForm kind={adding?.kind} live={ctx.live} submitLabel="Add" onSubmit={ctx.submitAdd} onCancel={ctx.cancelAdd} />
 		</div>
 	);
 	return (
@@ -54,6 +56,7 @@ export function TripNode({ node, ctx, index, siblingsCount }) {
 	const meta = KIND_META[node.kind];
 	const cat = categoryMeta(node.category);
 	const pinned = node.lat !== null && node.lat !== undefined;
+	const done = node.status === "done" || node.status === "extra";
 
 	if (ctx.editingId === node.id) {
 		// the same form used to add, prefilled — never a cramped version squeezed into the card
@@ -83,7 +86,11 @@ export function TripNode({ node, ctx, index, siblingsCount }) {
 					</button>
 					<div className="trip-card-title" onClick={() => pinned && ctx.onSelect(node.id)}>
 						<span>{meta.icon}</span>
-						<strong>{node.title}</strong>
+						<strong className={node.status === "missed" ? "trip-missed" : ""}>
+							{ctx.live && done ? <StrikeThroughText phase="drawn">{node.title}</StrikeThroughText> : node.title}
+						</strong>
+						{node.status === "missed" && <span className="pill-tag trip-tag-missed">missed</span>}
+						{node.status === "extra" && <span className="pill-tag">✨ off-plan</span>}
 						{cat && (
 							<span className="pill-tag">
 								{cat.icon} {cat.label}
@@ -102,6 +109,13 @@ export function TripNode({ node, ctx, index, siblingsCount }) {
 				</div>
 				{node.note && <p className="trip-note">{node.note}</p>}
 				<CostLine cost={node.cost} note={node.cost_note} onPatch={(f) => ctx.patch(node.id, f)} />
+				{ctx.live && <LiveStatus node={node} ctx={ctx} />}
+				{ctx.live && (
+					<LiveCost
+						ctx={ctx} id={node.id} scope="item" estimate={node.cost.effective} actual={node.actual_cost}
+						onSaveActual={(v) => ctx.patch(node.id, { actual_cost: v })}
+					/>
+				)}
 				<div className="trip-card-actions">
 					{(CHILD_KINDS[node.kind] || []).map((k) => (
 						<button key={k} className="btn btn-ghost btn-small" onClick={() => ctx.startAdd(node.id, k, null)}>

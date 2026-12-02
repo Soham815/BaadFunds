@@ -18,3 +18,5 @@
 .trip-leg select { width: auto; padding: 3px 8px; font-size: 12px; border-radius: 10px; }
 .trip-form-card { margin: 4px 0; }
 .trip-form-kind { font-family: var(--font-display); color: var(--coral); margin-bottom: 8px; }
+.trip-missed { opacity: 0.6; }
+.trip-tag-missed { background: #ffe0e5; color: #b03a50; }

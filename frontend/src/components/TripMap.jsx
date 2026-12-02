@@ -34,15 +34,18 @@ export default function TripMap({ stops, selectedId, onSelect }) {
 		layer.clearLayers();
 		stops.forEach((s, i) => {
 			const color = DAY_COLORS[(s.day - 1) % DAY_COLORS.length];
+			// ticked-off places turn green with a tick, skipped ones go grey, off-plan ones are purple stars
+			const glyph = s.status === "done" ? "✓" : s.status === "missed" ? "✕" : s.status === "extra" ? "★" : i + 1;
+			const bg = s.status === "done" ? "#4caf7a" : s.status === "missed" ? "#9aa0a6" : s.status === "extra" ? "#8b7fd1" : color;
 			const icon = L.divIcon({
 				className: "trip-pin-wrap",
-				html: `<div class="trip-pin ${s.id === selectedId ? "selected" : ""}" style="background:${color}">${i + 1}</div>`,
+				html: `<div class="trip-pin ${s.id === selectedId ? "selected" : ""}" style="background:${bg}">${glyph}</div>`,
 				iconSize: [30, 30],
 				iconAnchor: [15, 15],
 			});
 			L.marker([s.lat, s.lng], { icon })
 				.addTo(layer)
-				.bindTooltip(`${i + 1}. ${esc(s.title)} (day ${s.day})`)
+				.bindTooltip(`${i + 1}. ${esc(s.title)} (day ${s.day}${s.status && s.status !== "pending" ? ", " + s.status : ""})`)
 				.on("click", () => onSelect && onSelect(s.id));
 			if (i > 0) {
 				const p = stops[i - 1];

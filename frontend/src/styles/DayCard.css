@@ -12,3 +12,6 @@
 .day-link-type { display: flex; gap: 8px; margin-bottom: 12px; }
 .day-link-type button { flex: 1; border: 2px solid var(--lavender); background: var(--white); border-radius: 999px; padding: 8px; font-family: var(--font-display); color: var(--plum); }
 .day-link-type button.on { background: var(--pink); border-color: var(--coral); }
+.day-card.is-today { box-shadow: 0 0 0 3px var(--yellow), var(--shadow-lift); }
+.day-progress { font-size: 12px; background: var(--mint); border-radius: 999px; padding: 2px 10px; color: var(--plum); font-family: var(--font-display); }
+.day-link-live { flex-basis: 100%; }

@@ -1,0 +1,7 @@
+.budget-bar { margin: 8px 0; font-size: 13px; }
+.budget-bar p { margin: 0 0 4px; color: var(--plum); }
+.budget-track { height: 8px; border-radius: 999px; background: var(--lavender); overflow: hidden; }
+.budget-fill { height: 100%; border-radius: 999px; background: var(--mint-deep, #3fb8a0); }
+.level-near .budget-fill { background: #f5a623; }
+.level-over .budget-fill { background: #e2506a; }
+.level-over p { color: #b03a50; font-weight: 700; }

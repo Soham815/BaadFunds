@@ -4,7 +4,7 @@ import { TRIP_CATEGORIES, KIND_META } from "../utils/tripCategories.js";
 import "../styles/ItemActions.css";
 import "../styles/TripShared.css";
 
-export default function TripItemForm({ kind, initialValues, onSubmit, onCancel, submitLabel }) {
+export default function TripItemForm({ kind, initialValues, onSubmit, onCancel, submitLabel, live = false }) {
 	const initCat = initialValues?.category || "";
 	const isPreset = TRIP_CATEGORIES.some((c) => c.value === initCat);
 	const [title, setTitle] = useState(initialValues?.title || "");
@@ -18,6 +18,8 @@ export default function TripItemForm({ kind, initialValues, onSubmit, onCancel, 
 			: null
 	);
 	const [saving, setSaving] = useState(false);
+	const [unplanned, setUnplanned] = useState(true); // while a trip is running, a new item is usually something that just happened
+	const [spent, setSpent] = useState("");
 
 	function handlePick(p) {
 		setPin({ lat: p.lat, lng: p.lng, address: p.address });
@@ -29,7 +31,7 @@ export default function TripItemForm({ kind, initialValues, onSubmit, onCancel, 
 		if (!title.trim()) return;
 		setSaving(true);
 		try {
-			await onSubmit({
+			const values = {
 				title: title.trim(),
 				category: category === "__custom" ? customCat.trim() : category,
 				planned_cost: cost === "" ? null : Number(cost),
@@ -37,7 +39,13 @@ export default function TripItemForm({ kind, initialValues, onSubmit, onCancel, 
 				lat: pin ? pin.lat : null,
 				lng: pin ? pin.lng : null,
 				address: pin ? pin.address : null,
-			});
+			};
+			if (live && !initialValues && unplanned) {
+				values.status = "extra"; // off-plan: it happened, it wasn't in the itinerary
+				values.occurred_at = new Date().toISOString();
+				if (spent !== "") values.actual_cost = Number(spent);
+			}
+			await onSubmit(values);
 		} catch (err) {
 			alert(err.message);
 		}
@@ -79,6 +87,22 @@ export default function TripItemForm({ kind, initialValues, onSubmit, onCancel, 
 				<label>Notes (optional)</label>
 				<textarea rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Timings, bookings, reminders…" />
 			</div>
+			{live && !initialValues && (
+				<div className="field">
+					<label>Is this part of the plan?</label>
+					<div className="live-choice">
+						<label className={unplanned ? "on" : ""}>
+							<input type="radio" checked={unplanned} onChange={() => setUnplanned(true)} /> ✨ Unplanned — it just happened
+						</label>
+						<label className={!unplanned ? "on" : ""}>
+							<input type="radio" checked={!unplanned} onChange={() => setUnplanned(false)} /> 🗓️ Planned for later
+						</label>
+					</div>
+					{unplanned && (
+						<input style={{ marginTop: 8 }} type="number" min="0" step="0.01" value={spent} onChange={(e) => setSpent(e.target.value)} placeholder="What did it cost? (₹, optional)" />
+					)}
+				</div>
+			)}
 			<div className="item-edit-actions">
 				<button className="btn" disabled={saving}>
 					{saving ? "Saving…" : submitLabel}
